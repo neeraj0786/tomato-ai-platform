@@ -5,6 +5,7 @@ const [base, conc = 20, secs = 60] = [process.argv[2], Number(process.argv[3]), 
 const FAQ = ['How do I cancel my order?', 'Where is my refund?', 'How do I change my delivery address?', 'What are your delivery hours?', 'Can I tip my delivery partner?'];
 (async () => {
   const team = await (await fetch(`${base}/api/eval/team`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rpm: 100000, budget_inr: 1000 }) })).json();
+  if (!team.api_key) { console.error('Could not create an eval team', team); process.exit(1); }
   const lat = { all: [], hit: [], miss: [], gw: [], gwNoCache: [] }; const codes = {}; let fallbacks = 0; const end = Date.now() + secs * 1000;
   const one = async (i) => {
     const r = Math.random(); const chaos = r > 0.9;
