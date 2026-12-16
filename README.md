@@ -50,7 +50,7 @@ Measured on the live deployment (one t3.small, Redis on the same host, Bedrock a
 | v2 | nova | 83% | 450 ms | INR 0.0040 |
 | v2 | qwen | 100% | 207 ms | INR 0.0133 |
 
-v2 on qwen was promoted from the admin page with no deploy.
+v2 was then promoted from the admin API with no deploy (the dashboard shows it as live).
 
 **Functional checks** (all pass on the live deployment): OpenAI response shape with usage; SSE stream ending in `[DONE]`; tool calls; JSON-schema output; one provider failing falls back, every provider failing returns 503; phone, email and PAN replaced by `[PHONE]`, `[EMAIL]`, `[PAN]` before the provider; blocked topic returns 400; a key over its rpm gets 429 with Retry-After; a team over budget gets 429 `budget_exceeded`; the refund agent refunds INR 80 for a missing raita and refuses an order delivered 10 days ago, both visible in traces.
 
