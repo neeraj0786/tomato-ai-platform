@@ -56,7 +56,7 @@ const order = (model, policy) => {
 };
 const cosine = (a, b) => { let d = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { d += a[i] * b[i]; x += a[i] * a[i]; y += b[i] * b[i]; } return d / Math.sqrt(x * y); };
 const cacheKey = (k) => `sc:${k.team_id}`;
-const cacheable = (req) => !req.stream && !req.tools?.length && !req.response_format && (req.temperature ?? 0) <= 0.3;
+const cacheable = (req) => !req.stream && !req.tools?.length && !req.response_format && (req.temperature ?? 1) <= 0.3;
 
 const handle = async (req, res, body, trace) => {
   const k = await lookup(req.headers.authorization); trace.team = k.team_name; trace.team_id = k.team_id; trace.key_id = k.key_id;
