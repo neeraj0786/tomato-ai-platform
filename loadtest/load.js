@@ -4,6 +4,7 @@
 //       10% of requests carry X-Tomato-Chaos for nova so they must fall back.
 // mock: every request is a stream from the mock provider (gateway started with MOCK_PROVIDER=true, 400 ms latency),
 //       to measure the gateway's own overhead without provider quotas.
+// real mode clients wait THINK_MS (default 1000) between requests and honour Retry-After on 429 and 503, like a well-behaved client.
 // Gateway overhead comes from the x-tomato-gateway-ms response header (total minus provider time).
 const [base, conc, secs, mode] = [process.argv[2], Number(process.argv[3] || 20), Number(process.argv[4] || 60), process.argv[5] || 'real'];
 const FAQ = ['How do I cancel my order?', 'Where is my refund?', 'How do I change my delivery address?', 'What are your delivery hours?', 'Can I tip my delivery partner?'];
@@ -21,13 +22,14 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length 
     const res = await fetch(`${base}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${team.api_key}`, ...(chaos ? { 'x-tomato-chaos': 'fail-provider=nova' } : {}) }, body: JSON.stringify(body) }).catch(() => null);
     const text = res ? await res.text().catch(() => '') : '';
     const ms = Date.now() - t0; const code = res?.status ?? 'network'; codes[code] = (codes[code] || 0) + 1;
-    if (!res?.ok) return;
+    if (!res?.ok) { const ra = Number(res?.headers.get('retry-after')); if (mode === 'real' && ra) await new Promise((r) => setTimeout(r, ra * 1000)); return; }
     if (mode === 'mock' && !text.includes('data: [DONE]')) { codes.incomplete_stream = (codes.incomplete_stream || 0) + 1; return; }
     lat.ok.push(ms); (res.headers.get('x-tomato-cache') === 'hit' ? lat.hit : lat.miss).push(ms);
     const g = Number(res.headers.get('x-tomato-gateway-ms')); if (res.headers.has('x-tomato-gateway-ms')) { lat.gw.push(g); lat.gwNoEmbed.push(g - Number(res.headers.get('x-tomato-embed-ms') || 0)); }
     if (chaos && res.headers.get('x-tomato-provider') !== 'nova') fallbacks++;
   };
-  await Promise.all(Array.from({ length: conc }, async (_, i) => { while (Date.now() < end) await one(i); }));
+  const think = mode === 'real' ? Number(process.env.THINK_MS || 1000) : 0;
+  await Promise.all(Array.from({ length: conc }, async (_, i) => { while (Date.now() < end) { await one(i); if (think) await new Promise((r) => setTimeout(r, think)); } }));
   const total = Object.values(codes).reduce((a, b) => a + b, 0);
   console.log(JSON.stringify({ mode, clients: conc, seconds: secs, requests: total, rps: +(total / secs).toFixed(1), status: codes, ok_p50_ms: pct(lat.ok, 0.5), ok_p95_ms: pct(lat.ok, 0.95),
     cache_hit_rate: +(lat.hit.length / Math.max(1, lat.ok.length)).toFixed(3), cache_hit_p50_ms: pct(lat.hit, 0.5), cache_miss_p50_ms: pct(lat.miss, 0.5),

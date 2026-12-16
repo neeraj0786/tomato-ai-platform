@@ -133,7 +133,7 @@ const handle = async (req, res, body, trace) => {
     }
   }
   trace.attempts = attempts;
-  throw new E(503, 'all_providers_failed', 'Every provider failed or is circuit-open', { attempts });
+  throw new E(503, 'all_providers_failed', 'Every provider failed or is circuit-open', { attempts, retry_after: 5 });
 };
 const completion = (text, toolCalls, provider, usage, finish, trace) => {
   const u = { prompt_tokens: usage.inputTokens || 0, completion_tokens: usage.outputTokens || 0, total_tokens: (usage.inputTokens || 0) + (usage.outputTokens || 0) };
