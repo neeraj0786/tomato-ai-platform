@@ -142,10 +142,14 @@ const completion = (text, toolCalls, provider, usage, finish, trace) => {
     choices: [{ index: 0, message: { role: 'assistant', content: toolCalls.length && !text ? null : text, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: finish }], usage: u };
 };
 const streamOut = async (res, p, body, trace, attempts) => {
+  const ts = Date.now();
   const gen = P.stream(p, body, AbortSignal.timeout(60000));
   const first = await gen.next(); // fallback is still possible until the first byte is sent
+  const tf = Date.now();
   trace.provider = p; trace.attempts = [...attempts, { provider: p, ok: true }]; trace.fallback = attempts.length > 0;
-  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-tomato-provider': p, 'x-tomato-trace-id': trace.id });
+  // Gateway time for a stream: everything before the provider call (minus earlier failed attempts) plus the time to send the headers.
+  const gw = ts - trace._t - (trace.provider_ms || 0) + (Date.now() - tf);
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-tomato-provider': p, 'x-tomato-trace-id': trace.id, 'x-tomato-gateway-ms': String(gw) });
   const id = `chatcmpl-${trace.id}`; const model = `${p}/${P.PROVIDERS[p].model}`;
   const send = (delta, finish = null, usage) => res.write(`data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created: Math.floor(Date.now() / 1000), model, choices: [{ index: 0, delta, finish_reason: finish }], ...(usage ? { usage } : {}) })}\n\n`);
   send({ role: 'assistant' });
@@ -161,7 +165,7 @@ const streamOut = async (res, p, body, trace, attempts) => {
   return 'streamed';
 };
 // x-tomato-gateway-ms: time spent in the gateway itself (total minus provider calls; includes the cache embedding).
-const json = (res, status, obj, trace, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', 'x-tomato-trace-id': trace.id, ...(trace._t ? { 'x-tomato-gateway-ms': String(Date.now() - trace._t - (trace.provider_ms || 0)) } : {}), ...(trace.provider ? { 'x-tomato-provider': trace.provider } : {}), ...headers }); res.end(JSON.stringify(obj)); return 'sent'; };
+const json = (res, status, obj, trace, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', 'x-tomato-trace-id': trace.id, ...(trace._t ? { 'x-tomato-gateway-ms': String(Date.now() - trace._t - (trace.provider_ms || 0)) } : {}), ...(trace.embed_ms != null ? { 'x-tomato-embed-ms': String(trace.embed_ms) } : {}), ...(trace.provider ? { 'x-tomato-provider': trace.provider } : {}), ...headers }); res.end(JSON.stringify(obj)); return 'sent'; };
 const finishTrace = (trace, status, started) => {
   trace.status = status; trace.latency_ms = Date.now() - started; trace.ts = Date.now(); delete trace._cache;
   if (trace.team_id && trace.inr) redis.multi().hincrbyfloat(`spend:${trace.team_id}:${month()}`, 'inr', trace.inr).hincrby(`spend:${trace.team_id}:${month()}`, 'tokens', trace.usage?.total_tokens || 0).exec();
