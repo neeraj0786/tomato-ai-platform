@@ -181,6 +181,7 @@ http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/v1/models') return json(res, 200, { object: 'list', data: [...Object.keys(ROUTES), ...Object.keys(P.PROVIDERS)].map((id) => ({ id, object: 'model', owned_by: 'tomato' })) }, trace);
     if (req.method === 'GET' && url.pathname === '/v1/providers') return json(res, 200, { providers: await Promise.all(Object.entries(P.PROVIDERS).map(async ([name, p]) => ({ name, model: p.model, inr_per_million: p.inr, circuit: (await redis.get(`cb:${name}:open_until`)) ? 'open' : 'closed' }))) }, trace);
     if (url.pathname === '/health') return json(res, 200, { ok: true }, trace);
+    if (req.method === 'GET' && url.pathname === '/api/eval/providers' && process.env.EVAL_MODE === 'true') return json(res, 200, { providers: Object.keys(P.PROVIDERS) }, trace);
     // Admin and dashboard: proxied to the control plane and trace store (admin key required).
     if (url.pathname.startsWith('/admin/api/') || url.pathname === '/api/eval/team') {
       const admin = req.headers['x-admin-key'] && req.headers['x-admin-key'] === process.env.ADMIN_KEY;

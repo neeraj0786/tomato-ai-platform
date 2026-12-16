@@ -20,7 +20,7 @@
 <tr><td>Guardrails</td><td>Phone, email, Aadhaar and PAN are redacted before any provider sees them; blocked topics per team return 400</td></tr>
 <tr><td>Limits</td><td>Requests per minute per key and monthly INR or token budget per team return 429 with <code>retry-after</code></td></tr>
 <tr><td>Tracing</td><td>Every response has <code>x-tomato-trace-id</code>; traces carry team, route, provider, attempts, tokens, INR, latency</td></tr>
-<tr><td>Test hook</td><td><code>POST /api/eval/team</code> with optional <code>{budget_inr, rpm, policy, blocked_topics}</code> returns a fresh team and key</td></tr></table>
+<tr><td>Test hook</td><td><code>POST /api/eval/team</code> with optional <code>{budget_inr, rpm, policy, blocked_topics}</code> returns a fresh team and key; <code>GET /api/eval/providers</code> lists provider names for the chaos header. Any other model name, such as <code>auto</code>, uses the team's policy</td></tr></table>
 </main><script>
 const chat=document.getElementById('chat'),sid=Math.random().toString(36).slice(2);
 const add=(c,t)=>{const p=document.createElement('p');p.className=c;p.textContent=t;chat.appendChild(p);return p};
