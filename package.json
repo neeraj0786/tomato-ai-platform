@@ -1,0 +1,19 @@
+{
+  "name": "tomato-ai-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tomato AI Platform: an OpenAI-compatible LLM gateway with routing, fallbacks, cache, guardrails, budgets, prompt registry, evals and tracing",
+  "scripts": {
+    "start": "node start.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1191.0",
+    "ajv": "^8.20.0",
+    "ioredis": "^6.2.0",
+    "zod": "^4.6.7"
+  }
+}

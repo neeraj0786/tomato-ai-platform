@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gateway dashboard</title><link rel="stylesheet" href="/style.css"></head><body>
+<header><b>Tomato AI Platform</b><a href="/docs">Docs</a><a href="/dashboard">Dashboard</a><a href="/admin">Admin</a></header><main>
+<div class="row"><h1 style="flex:1">Gateway, live</h1><label>Window <select id="w"><option value="15">15 min</option><option value="60" selected>1 hour</option><option value="1440">24 hours</option></select></label></div>
+<div class="grid" id="tiles"></div><h2>Spend by team</h2><table id="teams"></table><h2>Requests by provider</h2><table id="prov"></table>
+<p class="muted" id="ts"></p></main><script>
+const fmt=(n,d=0)=>Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:d});
+async function load(){try{const s=await (await fetch('/api/stats?minutes='+w.value)).json();
+tiles.innerHTML=[['Requests',fmt(s.requests)],['p50 latency',fmt(s.p50_ms)+' ms'],['p95 latency',fmt(s.p95_ms)+' ms'],['Error rate',(s.error_rate*100).toFixed(2)+'%'],['Cache hit rate',(s.cache_hit_rate*100).toFixed(1)+'%'],['Fallbacks',fmt(s.fallbacks)]].map(([l,v])=>`<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+teams.innerHTML='<tr><th>Team</th><th>Requests</th><th>Errors</th><th>Tokens</th><th>Cache hits</th><th>INR</th></tr>'+Object.entries(s.spend_by_team||{}).map(([t,x])=>`<tr><td>${t.replace(/</g,'')}</td><td>${fmt(x.requests)}</td><td>${fmt(x.errors)}</td><td>${fmt(x.tokens)}</td><td>${fmt(x.cache_hits)}</td><td>${fmt(x.inr,4)}</td></tr>`).join('');
+prov.innerHTML='<tr><th>Provider</th><th>Requests</th></tr>'+Object.entries(s.requests_by_provider||{}).map(([p,n])=>`<tr><td>${p}</td><td>${fmt(n)}</td></tr>`).join('');
+ts.textContent='Updated '+new Date().toLocaleTimeString()}catch(e){ts.textContent='Could not load stats. Retrying in 5 seconds.'}}
+w.onchange=load;load();setInterval(load,5000);
+</script></body></html>

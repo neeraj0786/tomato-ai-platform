@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tomato AI Platform</title><link rel="stylesheet" href="/style.css"></head><body>
+<header><b>Tomato AI Platform</b><a href="/docs">Docs</a><a href="/dashboard">Dashboard</a><a href="/admin">Admin</a></header><main>
+<h1>One gateway for every LLM call at Tomato</h1>
+<p>Teams call one OpenAI-compatible endpoint. The platform picks the provider, falls back when one fails, caches similar questions, strips personal data, enforces budgets and rate limits, keeps prompts versioned, runs evals, and records a trace for every call.</p>
+<h2>Try the refund agent (it calls the gateway like any team)</h2>
+<div class="chat" id="chat" aria-live="polite"><p class="muted">Orders to try: TOM-1001 (missing raita), TOM-1002 (delivered 10 days ago), TOM-1003 (still on the way), TOM-1004 (wrong item).</p></div>
+<form class="row" id="f" style="margin-top:8px"><input id="m" style="flex:1" placeholder="My order TOM-1001 came without raita" aria-label="Message"><button>Send</button></form>
+<h2>Call the gateway</h2>
+<pre>curl $BASE/v1/chat/completions \
+  -H "Authorization: Bearer $TOMATO_KEY" -H "content-type: application/json" \
+  -d '{"model":"tomato/cheapest","messages":[{"role":"user","content":"Hi"}]}'</pre>
+<table><tr><th>Feature</th><th>How to use it</th></tr>
+<tr><td>Models</td><td><code>tomato/cheapest</code>, <code>tomato/fastest</code>, <code>tomato/best</code>, or a provider (<code>nova</code>, <code>qwen</code>, <code>gptoss</code>). <code>GET /v1/models</code>, <code>GET /v1/providers</code></td></tr>
+<tr><td>Streaming</td><td><code>"stream": true</code> returns SSE chunks ending with <code>data: [DONE]</code></td></tr>
+<tr><td>Tools</td><td>OpenAI <code>tools</code> and <code>tool_calls</code> on every provider</td></tr>
+<tr><td>Structured output</td><td><code>response_format: {type: "json_schema", json_schema: {schema}}</code>; validated, one automatic repair, else 422</td></tr>
+<tr><td>Prompt registry</td><td><code>"prompt": {"name", "version"?, "variables"}</code> renders the live version; promote in Admin with no deploy</td></tr>
+<tr><td>Fallback</td><td>Retries with backoff, then the next provider; circuit breaker per provider (5 failures in 60 s opens it for 30 s). Test with header <code>X-Tomato-Chaos: fail-provider=nova</code></td></tr>
+<tr><td>Cache</td><td>Semantic cache per team for plain chat with temperature 0.3 or less; header <code>x-tomato-cache: hit</code></td></tr>
+<tr><td>Guardrails</td><td>Phone, email, Aadhaar and PAN are redacted before any provider sees them; blocked topics per team return 400</td></tr>
+<tr><td>Limits</td><td>Requests per minute per key and monthly INR or token budget per team return 429 with <code>retry-after</code></td></tr>
+<tr><td>Tracing</td><td>Every response has <code>x-tomato-trace-id</code>; traces carry team, route, provider, attempts, tokens, INR, latency</td></tr>
+<tr><td>Test hook</td><td><code>POST /api/eval/team</code> with optional <code>{budget_inr, rpm, policy, blocked_topics}</code> returns a fresh team and key</td></tr></table>
+</main><script>
+const chat=document.getElementById('chat'),sid=Math.random().toString(36).slice(2);
+const add=(c,t)=>{const p=document.createElement('p');p.className=c;p.textContent=t;chat.appendChild(p);return p};
+document.getElementById('f').onsubmit=async(e)=>{e.preventDefault();const m=document.getElementById('m');if(!m.value.trim())return;add('me',m.value);const w=add('bot muted','Thinking...');
+const body=JSON.stringify({message:m.value,session_id:sid});m.value='';try{const r=await fetch('/agent/chat',{method:'POST',headers:{'content-type':'application/json'},body});const j=await r.json();
+w.className='bot';w.textContent=j.reply||j.error?.message||'No reply';if(j.tool_calls?.length)add('muted','Tools: '+j.tool_calls.map(t=>t.tool+' '+t.args+' -> '+JSON.stringify(t.result)).join(' | '));if(j.trace_id)add('muted','Trace '+j.trace_id+' via '+j.provider)}catch(x){w.textContent='The agent did not answer. Try again.'}};
+</script></body></html>

@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gateway admin</title><link rel="stylesheet" href="/style.css"></head><body>
+<header><b>Tomato AI Platform</b><a href="/docs">Docs</a><a href="/dashboard">Dashboard</a><a href="/admin">Admin</a></header><main>
+<h1>Admin</h1><div class="row"><input id="k" type="password" placeholder="Admin key" aria-label="Admin key"><button id="go">Load</button><span class="muted" id="msg"></span></div>
+<h2>Teams</h2><form class="row" id="tf"><input name="name" placeholder="Team name" required><input name="budget_inr" type="number" placeholder="Budget INR"><select name="policy"><option>cheapest</option><option>fastest</option><option>best</option></select><input name="blocked" placeholder="Blocked topics, comma separated"><button>Create team</button></form>
+<table id="teams" style="margin-top:8px"></table>
+<h2>Prompts</h2><form class="row" id="pf"><input name="name" placeholder="Prompt name" required><input name="template" style="flex:1" placeholder="Template with {{variables}}" required><button>Save new version</button></form>
+<table id="prompts" style="margin-top:8px"></table>
+<h2>Eval runs</h2><form class="row" id="ef"><input name="dataset" placeholder="Dataset" value="menu-cuisines"><input name="prompt" placeholder="Prompt" value="menu-classifier"><input name="versions" placeholder="Versions" value="1,2"><input name="models" placeholder="Models" value="nova,qwen"><button>Run eval</button></form>
+<table id="evals" style="margin-top:8px"></table>
+<h2>Recent traces</h2><table id="traces"></table></main><script>
+const esc=(s)=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let key='';try{key=sessionStorage.getItem('k')||''}catch{}k.value=key;
+const api=async(p,m='GET',b)=>{const r=await fetch('/admin/api/'+p,{method:m,headers:{'x-admin-key':k.value,'content-type':'application/json'},body:b&&JSON.stringify(b)});const j=await r.json();if(!r.ok)throw new Error(j.error?.message||j.message||r.status);return j};
+async function load(){try{try{sessionStorage.setItem('k',k.value)}catch{}
+const t=await api('teams');teams.innerHTML='<tr><th>Team</th><th>Policy</th><th>Budget INR</th><th>Blocked topics</th><th></th></tr>'+t.teams.map(x=>`<tr><td>${esc(x.name)}<div class="muted">${x.id}</div></td><td>${x.policy}</td><td>${x.budget_inr??'none'}</td><td>${esc(x.blocked_topics.join(', '))}</td><td><button data-key="${x.id}">New key</button></td></tr>`).join('');
+const p=await api('prompts');prompts.innerHTML='<tr><th>Prompt</th><th>Version</th><th>Template</th><th></th></tr>'+p.prompts.map(x=>`<tr><td>${esc(x.name)}</td><td>v${x.version}${x.live===x.version?' (live)':''}</td><td>${esc(x.template)}</td><td>${x.live===x.version?'':`<button data-promote="${esc(x.name)}" data-v="${x.version}">Promote</button>`}</td></tr>`).join('');
+const e=await api('evals');evals.innerHTML='<tr><th>Run</th><th>Status</th><th>Results</th></tr>'+e.runs.map(x=>`<tr><td>${x.id}<div class="muted">${esc(x.prompt)} on ${esc(x.dataset)}</div></td><td>${x.status}</td><td>${Array.isArray(x.results)?x.results.map(r=>`v${r.version} ${esc(r.model)}: ${(r.accuracy*100).toFixed(0)}% accuracy, p50 ${r.p50_ms} ms, INR ${r.inr}`).join('<br>'):esc(JSON.stringify(x.results))}</td></tr>`).join('');
+const tr=await api('traces?limit=30');traces.innerHTML='<tr><th>Time</th><th>Team</th><th>Route</th><th>Provider</th><th>Status</th><th>ms</th><th>INR</th><th>Notes</th></tr>'+tr.traces.map(x=>`<tr><td>${new Date(x.ts).toLocaleTimeString()}</td><td>${esc(x.team)}</td><td>${esc(x.route)}</td><td>${esc(x.provider)}</td><td>${x.status}</td><td>${x.latency_ms}</td><td>${Number(x.inr||0).toFixed(4)}</td><td>${[x.cache_hit?'cache hit':'',x.fallback?'fallback':'',x.pii_redacted?'PII redacted':'',esc(x.error||'')].filter(Boolean).join(', ')}</td></tr>`).join('');
+msg.textContent=''}catch(x){msg.textContent='Could not load: '+x.message}}
+go.onclick=load;if(k.value)load();
+document.body.onclick=async(ev)=>{const b=ev.target;try{if(b.dataset.key){const r=await api('teams/'+b.dataset.key+'/keys','POST',{rpm:60});msg.textContent='New key (shown once): '+r.key}if(b.dataset.promote){await api('prompts/'+encodeURIComponent(b.dataset.promote)+'/promote','POST',{version:Number(b.dataset.v)});load()}}catch(x){msg.textContent=x.message}};
+tf.onsubmit=async(ev)=>{ev.preventDefault();const f=new FormData(tf);try{await api('teams','POST',{name:f.get('name'),policy:f.get('policy'),...(f.get('budget_inr')?{budget_inr:Number(f.get('budget_inr'))}:{}),blocked_topics:String(f.get('blocked')).split(',').map(s=>s.trim()).filter(Boolean)});tf.reset();load()}catch(x){msg.textContent=x.message}};
+pf.onsubmit=async(ev)=>{ev.preventDefault();const f=new FormData(pf);try{await api('prompts','POST',{name:f.get('name'),template:f.get('template')});pf.reset();load()}catch(x){msg.textContent=x.message}};
+ef.onsubmit=async(ev)=>{ev.preventDefault();const f=new FormData(ef);try{await api('evals','POST',{dataset:f.get('dataset'),prompt:f.get('prompt'),versions:String(f.get('versions')).split(',').map(Number),models:String(f.get('models')).split(',').map(s=>s.trim())});load()}catch(x){msg.textContent=x.message}};
+setInterval(()=>{if(k.value)load()},10000);
+</script></body></html>
