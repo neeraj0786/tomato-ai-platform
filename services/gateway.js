@@ -80,7 +80,7 @@ const handle = async (req, res, body, trace) => {
   let vec = null;
   if (cacheable(body)) {
     const sys = crypto.createHash('md5').update(JSON.stringify(body.messages.slice(0, -1))).digest('hex');
-    vec = await P.embed(String(body.messages.at(-1).content)).catch(() => null);
+    const te = Date.now(); vec = await P.embed(String(body.messages.at(-1).content)).catch(() => null); trace.embed_ms = Date.now() - te;
     if (vec) {
       const entries = (await redis.lrange(cacheKey(k), 0, 499)).map((x) => JSON.parse(x));
       const now = Date.now();
@@ -102,14 +102,16 @@ const handle = async (req, res, body, trace) => {
       try {
         if (chaos.has(p)) throw Object.assign(new Error(`chaos: ${p} failing`), { chaos: true });
         if (body.stream) return await streamOut(res, p, body, trace, attempts);
-        let out = await P.complete(p, body, AbortSignal.timeout(25000));
+        let out = await P.complete(p, body, AbortSignal.timeout(25000)); trace.provider_ms = (trace.provider_ms || 0) + Date.now() - t0;
         let usage = out.usage;
         if (body.response_format?.type === 'json_schema' && !out.toolCalls.length) {
           const schema = body.response_format.json_schema?.schema || {};
           let v = G.validate(schema, out.text);
           if (!v.ok) { // one automatic repair retry
             trace.schema_repair = true;
+            const tf = Date.now();
             const fix = await P.complete(p, { ...body, messages: [...body.messages, { role: 'assistant', content: out.text }, { role: 'user', content: `Your reply did not match the JSON schema (${v.errors}). Reply with only valid JSON matching: ${JSON.stringify(schema)}` }] });
+            trace.provider_ms += Date.now() - tf;
             usage = { inputTokens: usage.inputTokens + fix.usage.inputTokens, outputTokens: usage.outputTokens + fix.usage.outputTokens };
             v = G.validate(schema, fix.text); out = fix;
             if (!v.ok) throw new E(422, 'schema_validation_failed', `Output did not match the schema after one repair: ${v.errors}`);
@@ -123,7 +125,7 @@ const handle = async (req, res, body, trace) => {
         return json(res, 200, completion(out.text, out.toolCalls, p, usage, out.finish, trace), trace);
       } catch (e) {
         if (e instanceof E) throw e;
-        attempts.push({ provider: p, ok: false, error: String(e.message).slice(0, 120), ms: Date.now() - t0 });
+        attempts.push({ provider: p, ok: false, error: String(e.message).slice(0, 120), ms: Date.now() - t0 }); if (!e.chaos) trace.provider_ms = (trace.provider_ms || 0) + Date.now() - t0;
         if (!e.chaos) await breaker.fail(p);
         if (!retryable(e) || e.chaos) break;
         await new Promise((r) => setTimeout(r, 200 * 2 ** i));
@@ -158,7 +160,8 @@ const streamOut = async (res, p, body, trace, attempts) => {
   res.end('data: [DONE]\n\n');
   return 'streamed';
 };
-const json = (res, status, obj, trace, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', 'x-tomato-trace-id': trace.id, ...(trace.provider ? { 'x-tomato-provider': trace.provider } : {}), ...headers }); res.end(JSON.stringify(obj)); return 'sent'; };
+// x-tomato-gateway-ms: time spent in the gateway itself (total minus provider calls; includes the cache embedding).
+const json = (res, status, obj, trace, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', 'x-tomato-trace-id': trace.id, ...(trace._t ? { 'x-tomato-gateway-ms': String(Date.now() - trace._t - (trace.provider_ms || 0)) } : {}), ...(trace.provider ? { 'x-tomato-provider': trace.provider } : {}), ...headers }); res.end(JSON.stringify(obj)); return 'sent'; };
 const finishTrace = (trace, status, started) => {
   trace.status = status; trace.latency_ms = Date.now() - started; trace.ts = Date.now(); delete trace._cache;
   if (trace.team_id && trace.inr) redis.multi().hincrbyfloat(`spend:${trace.team_id}:${month()}`, 'inr', trace.inr).hincrby(`spend:${trace.team_id}:${month()}`, 'tokens', trace.usage?.total_tokens || 0).exec();
@@ -169,7 +172,7 @@ http.createServer(async (req, res) => {
   const started = Date.now();
   const url = new URL(req.url, 'http://x');
   let raw = ''; for await (const c of req) { raw += c; if (raw.length > 2e6) break; }
-  const trace = { id: crypto.randomBytes(8).toString('hex') };
+  const trace = { id: crypto.randomBytes(8).toString('hex') }; Object.defineProperty(trace, '_t', { value: started, enumerable: false });
   try {
     if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
       let body; try { body = JSON.parse(raw || '{}'); } catch { throw new E(400, 'invalid_request_error', 'Body is not JSON'); }
