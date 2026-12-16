@@ -2,12 +2,16 @@
 <header><b>Tomato AI Platform</b><a href="/docs">Docs</a><a href="/dashboard">Dashboard</a><a href="/admin">Admin</a></header><main>
 <div class="row"><h1 style="flex:1">Gateway, live</h1><label>Window <select id="w"><option value="15">15 min</option><option value="60" selected>1 hour</option><option value="1440">24 hours</option></select></label></div>
 <div class="grid" id="tiles"></div><h2>Spend by team</h2><table id="teams"></table><h2>Requests by provider</h2><table id="prov"></table>
+<h2>Prompt versions</h2><table id="prompts"></table><h2>Eval runs</h2><table id="evals"></table>
 <p class="muted" id="ts"></p></main><script>
 const fmt=(n,d=0)=>Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:d});
 async function load(){try{const s=await (await fetch('/api/stats?minutes='+w.value)).json();
 tiles.innerHTML=[['Requests',fmt(s.requests)],['p50 latency',fmt(s.p50_ms)+' ms'],['p95 latency',fmt(s.p95_ms)+' ms'],['Error rate',(s.error_rate*100).toFixed(2)+'%'],['Cache hit rate',(s.cache_hit_rate*100).toFixed(1)+'%'],['Fallbacks',fmt(s.fallbacks)]].map(([l,v])=>`<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
 teams.innerHTML='<tr><th>Team</th><th>Requests</th><th>Errors</th><th>Tokens</th><th>Cache hits</th><th>INR</th></tr>'+Object.entries(s.spend_by_team||{}).map(([t,x])=>`<tr><td>${t.replace(/</g,'')}</td><td>${fmt(x.requests)}</td><td>${fmt(x.errors)}</td><td>${fmt(x.tokens)}</td><td>${fmt(x.cache_hits)}</td><td>${fmt(x.inr,4)}</td></tr>`).join('');
 prov.innerHTML='<tr><th>Provider</th><th>Requests</th></tr>'+Object.entries(s.requests_by_provider||{}).map(([p,n])=>`<tr><td>${p}</td><td>${fmt(n)}</td></tr>`).join('');
+const esc=(x)=>String(x??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const pr=await (await fetch('/api/prompts')).json();prompts.innerHTML='<tr><th>Prompt</th><th>Version</th><th>Template</th></tr>'+(pr.prompts||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>v${x.version}${x.live===x.version?' (live)':''}</td><td>${esc(x.template)}</td></tr>`).join('');
+const ev=await (await fetch('/api/evals')).json();evals.innerHTML='<tr><th>Run</th><th>Version</th><th>Model</th><th>Accuracy</th><th>p50</th><th>p95</th><th>Cost INR</th></tr>'+(ev.runs||[]).flatMap(x=>Array.isArray(x.results)?x.results.map(r=>`<tr><td>${x.id} <span class="muted">${esc(x.prompt)} on ${esc(x.dataset)}</span></td><td>v${r.version}</td><td>${esc(r.model)}</td><td>${(r.accuracy*100).toFixed(0)}%</td><td>${r.p50_ms} ms</td><td>${r.p95_ms} ms</td><td>${r.inr}</td></tr>`):[`<tr><td>${x.id}</td><td colspan="6">${x.status}</td></tr>`]).join('');
 ts.textContent='Updated '+new Date().toLocaleTimeString()}catch(e){ts.textContent='Could not load stats. Retrying in 5 seconds.'}}
 w.onchange=load;load();setInterval(load,5000);
 </script></body></html>

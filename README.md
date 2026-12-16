@@ -2,7 +2,7 @@
 
 An internal LLM gateway for Tomato, a food delivery company. Every team calls one OpenAI-compatible endpoint; the platform handles routing, fallback, caching, guardrails, budgets, prompt versions, evals and tracing. A refund-resolution agent is included as a reference client: it calls the gateway with its own team key, like any team.
 
-Live: see the submission link. Pages: `/docs` (API and the refund agent), `/dashboard` (live numbers), `/admin` (teams, keys, prompts, evals, traces; admin key).
+Live: see the submission link. Pages: `/docs` (API and the refund agent), `/dashboard` (live numbers, prompt versions and eval results, read-only), `/admin` (teams, keys, prompts, evals, traces; admin key).
 
 ## Run
 ```

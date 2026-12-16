@@ -196,6 +196,7 @@ http.createServer(async (req, res) => {
       res.writeHead(r.status, { 'content-type': 'application/json' }); return res.end(await r.text());
     }
     // Public read-only numbers for the dashboard (aggregates only, no prompts or keys).
+    if (req.method === 'GET' && (url.pathname === '/api/evals' || url.pathname === '/api/prompts')) { const r = await internal(CONTROL, 'GET', `/internal/admin/${url.pathname.slice(5)}`); return json(res, r.status, r.body, trace); }
     if (req.method === 'GET' && url.pathname === '/api/stats') { const r = await internal(TRACES, 'GET', `/internal/admin/stats${url.search}`); return json(res, r.status, r.body, trace); }
     // The reference app: Tomato's refund agent, which itself calls this gateway.
     if (req.method === 'POST' && url.pathname === '/agent/chat') {
